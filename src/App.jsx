@@ -80,7 +80,7 @@ function Building({ elevatorFloor, movingFloor, isMoving, destination }) {
           {floors.map((floor) => <div className="shaft-guide" key={floor} />)}
           <motion.div
             className={`elevator ${isMoving ? 'moving' : ''}`}
-            animate={{ bottom: `${shownFloor * (98 / 50)}%` }}
+            animate={{ bottom: `${shownFloor * (98 / 50) - (98 / 100) + (98 / 200)}%` }}
             transition={{ duration: isMoving ? 0.1 : 0.35, ease: 'linear' }}
           >
             <div className="elevator-top">▲</div>
