@@ -55,7 +55,7 @@ function Building({ elevatorFloor, movingFloor, isMoving, destination }) {
   const shownFloor = isMoving ? movingFloor : elevatorFloor;
   const cameraFloor = isMoving ? movingFloor : elevatorFloor;
   const cameraOffset = cameraFloor > 10
-    ? -(cameraFloor - 10) * 9.2
+    ? (cameraFloor - 10) * 9.2
     : 0;
   return (
     <section className="building-wrap">
@@ -215,6 +215,9 @@ export default function App() {
   const [stars, setStars] = useState([]);
   const [phase, setPhase] = useState('building');
   const [doorsPhase, setDoorsPhase] = useState('closed');
+  const travelStartingRef = useRef(false);
+  const travelStartTimerRef = useRef(null);
+  const travelTimerRef = useRef(null);
   const sounds = useGameSound(sound);
 
   const selectFloor = (floor) => {
@@ -227,14 +230,15 @@ export default function App() {
   };
 
   const submitAnswer = () => {
-    if (!question || answer === '') return;
+    if (!question || answer === '' || travelStartingRef.current) return;
     if (Number(answer) === question.answer) {
+      travelStartingRef.current = true;
       sounds.ding();
       setFeedback({ correct: true, text: 'Amazing! The lift is ready!' });
       setScore((s) => s + 1);
       setStars([{ id: Date.now(), left: 42 + Math.random() * 16 }]);
       setTimeout(() => setStars([]), 1300);
-      setTimeout(beginTravel, 550);
+      travelStartTimerRef.current = setTimeout(beginTravel, 550);
     } else {
       sounds.tone(180, .18, 'sine');
       setFeedback({ correct: false, text: 'Good try! Check the numbers and have another go.' });
@@ -242,7 +246,11 @@ export default function App() {
   };
 
   const beginTravel = () => {
-    if (selected === null) return;
+    travelStartTimerRef.current = null;
+    if (selected === null) {
+      travelStartingRef.current = false;
+      return;
+    }
     setQuestion(null);
     setIsMoving(true);
     setDirection(selected > elevatorFloor ? 'up' : selected < elevatorFloor ? 'down' : '');
@@ -251,12 +259,14 @@ export default function App() {
     const distance = Math.abs(selected - start);
     const duration = Math.min(4000, Math.max(2200, 2200 + distance * 34));
     const startedAt = performance.now();
-    const timer = window.setInterval(() => {
+    travelTimerRef.current = window.setInterval(() => {
       const progress = Math.min(1, (performance.now() - startedAt) / duration);
       const floor = Math.round(start + (selected - start) * progress);
       setMovingFloor(floor);
       if (progress >= 1) {
-        window.clearInterval(timer);
+        window.clearInterval(travelTimerRef.current);
+        travelTimerRef.current = null;
+        travelStartingRef.current = false;
         setElevatorFloor(selected);
         setMovingFloor(selected);
         setIsMoving(false);
@@ -265,6 +275,14 @@ export default function App() {
         setTimeout(() => openDoors(selected), 250);
       }
     }, 70);
+  };
+
+  const cancelPendingTravel = () => {
+    if (travelStartTimerRef.current !== null) {
+      window.clearTimeout(travelStartTimerRef.current);
+      travelStartTimerRef.current = null;
+    }
+    travelStartingRef.current = false;
   };
 
   const openDoors = () => {
@@ -308,7 +326,7 @@ export default function App() {
           <Building elevatorFloor={elevatorFloor} movingFloor={movingFloor} isMoving={isMoving} destination={selected} />
           <ControlPanel selected={selected} elevatorFloor={isMoving ? movingFloor : elevatorFloor} onSelect={selectFloor} disabled={isMoving || Boolean(question)} isMoving={isMoving} direction={direction} />
           <AnimatePresence>
-            {question && <Challenge question={question} answer={answer} setAnswer={setAnswer} onSubmit={submitAnswer} feedback={feedback} onClose={() => { setQuestion(null); setSelected(null); }} />}
+            {question && <Challenge question={question} answer={answer} setAnswer={setAnswer} onSubmit={submitAnswer} feedback={feedback} onClose={() => { cancelPendingTravel(); setQuestion(null); setSelected(null); }} />}
           </AnimatePresence>
           {stars.map((star) => <motion.div className="reward-star" key={star.id} style={{ left: `${star.left}%` }} initial={{ y: 300, scale: 0, rotate: -30 }} animate={{ y: -80, scale: 1.5, rotate: 20 }} transition={{ duration: 1.2 }}>★</motion.div>)}
         </main>
